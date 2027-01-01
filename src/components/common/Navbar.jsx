@@ -1,69 +1,62 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { CalendarDots, GearSix, House, Trophy, User } from "@phosphor-icons/react";
 import { useAuth } from "../../context/AuthContext";
+
+const NAV_LINKS = [
+  { to: "/feed",      label: "피드",     icon: House },
+  { to: "/dashboard", label: "대시보드", icon: CalendarDots },
+  { to: "/ranking",   label: "랭킹",     icon: Trophy },
+  { to: "/profile",   label: "내 기록",  icon: User },
+];
+const ADMIN_LINK = { to: "/admin", label: "관리자", icon: GearSix };
 
 export default function Navbar() {
   const { user, logout } = useAuth();
-  const { pathname }     = useLocation();
   const navigate         = useNavigate();
-
-  const NAV_LINKS = [
-    { to: "/feed",      label: "피드",     icon: "🏠" },
-    { to: "/dashboard", label: "대시보드", icon: "📅" },
-    { to: "/ranking",   label: "랭킹",     icon: "🏆" },
-    { to: "/profile",   label: "내 기록",  icon: "👤" },
-    ...(user?.role === "ADMIN"
-      ? [{ to: "/admin", label: "관리자", icon: "⚙️" }]
-      : []),
-  ];
+  const links = user?.role === "ADMIN" ? [...NAV_LINKS, ADMIN_LINK] : NAV_LINKS;
 
   return (
     <>
-      <nav className="navbar">
-        <Link to="/feed" className="navbar-brand">✝ QTPot</Link>
+      <header className="navbar">
+        <Link to="/feed" className="navbar-brand" translate="no">✝ QTPot</Link>
 
         {user && (
           <>
             {/* 데스크탑 전용 링크 */}
-            <div className="navbar-links">
-              {NAV_LINKS.map(({ to, label }) => (
-                <Link key={to} to={to}
-                  className={pathname === to ? "active" : ""}>
-                  {label}
-                </Link>
+            <nav className="navbar-links" aria-label="주요 메뉴">
+              {links.map(({ to, label }) => (
+                <NavLink key={to} to={to}>{label}</NavLink>
               ))}
-            </div>
+            </nav>
 
             <div className="navbar-right">
               <span className="navbar-user">
                 {user.name}
                 {(user.role === "LEADER" || user.role === "ADMIN") && (
-                  <span style={{ marginLeft:8, fontSize:11,
-                                 background:"var(--bg2)",
-                                 border:"1px solid var(--border)",
-                                 borderRadius:20, padding:"2px 8px",
-                                 color:"var(--accent)" }}>
-                    {user.role === "ADMIN" ? "관리자" : "리더"}
-                  </span>
+                  <span className="chip">{user.role === "ADMIN" ? "관리자" : "리더"}</span>
                 )}
               </span>
-              <button className="logout-btn"
+              <button type="button" className="logout-btn"
                 onClick={() => { logout(); navigate("/login"); }}>
                 로그아웃
               </button>
             </div>
           </>
         )}
-      </nav>
+      </header>
 
       {/* 모바일 하단 탭바 */}
       {user && (
-        <nav className="bottom-nav">
-          {NAV_LINKS.map(({ to, label, icon }) => (
-            <Link key={to} to={to}
-              className={`bottom-nav-item${pathname === to ? " active" : ""}`}>
-              <span className="bottom-nav-icon">{icon}</span>
-              <span className="bottom-nav-label">{label}</span>
-            </Link>
+        <nav className="bottom-nav" aria-label="주요 메뉴">
+          {links.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} className="bottom-nav-item">
+              {({ isActive }) => (
+                <>
+                  <Icon size={24} weight={isActive ? "fill" : "regular"} aria-hidden="true" />
+                  <span className="bottom-nav-label">{label}</span>
+                </>
+              )}
+            </NavLink>
           ))}
         </nav>
       )}

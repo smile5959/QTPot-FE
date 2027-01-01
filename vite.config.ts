@@ -23,13 +23,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'QTPot.png', 'og-image.png'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'QTPot',
         short_name: 'QTPot',
         description: '매일 큐티 인증을 기록하고 함께 성장하는 공간',
-        theme_color: '#8b6f47',
-        background_color: '#f7f4ef',
+        theme_color: '#FBF9F4',
+        background_color: '#FBF9F4',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
@@ -61,6 +61,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // 앱 화면에 쓰지 않거나(공유용 이미지) 필요할 때만 받는(HEIC 변환기) 큰 파일은 미리 받지 않음
+        globIgnores: ['**/QTPot.png', '**/og-image.png', '**/heic2any-*.js'],
         runtimeCaching: [
           {
             // API 응답은 캐시하지 않음 (항상 최신 데이터)

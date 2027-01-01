@@ -17,11 +17,13 @@ const messaging = getMessaging(app);
 const VAPID_KEY = "BLmWPaQegmOFybAhSZH3tv6m5PXMKhMIPNpZkhzvljyneIN2f75KdJzjZIFP8yddM7cpJUztFfdcwo6RY-mmxAk";
 
 export async function requestFcmToken(forceRefresh = false) {
+  // 알림을 지원하지 않는 브라우저 (예: 홈 화면에 추가하지 않은 iOS Safari)
+  if (!("Notification" in window)) return null;
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return null;
 
   if (forceRefresh) {
-    try { await deleteToken(messaging); } catch (_) {}
+    try { await deleteToken(messaging); } catch { /* 기존 토큰이 없으면 무시 */ }
   }
 
   try {
@@ -33,7 +35,7 @@ export async function requestFcmToken(forceRefresh = false) {
     //  push 핸들러가 없는 sw.js가 그 자리를 차지해 알림이 소리 없이 사라졌었음)
     const token = await getToken(messaging, { vapidKey: VAPID_KEY });
     return token || null;
-  } catch (_) {
+  } catch {
     return null;
   }
 }

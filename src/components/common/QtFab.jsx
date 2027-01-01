@@ -1,50 +1,50 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Check, Plus } from "@phosphor-icons/react";
+import Modal from "./Modal";
 import UploadCard from "../attendance/UploadCard";
-import { getMyAttendance } from "../../api/attendanceApi";
-import { getYearMonth, getTodayString } from "../../utils/dateUtils";
+import { useAuth } from "../../context/AuthContext";
+import { useAttendance } from "../../context/AttendanceContext";
 
 export default function QtFab() {
-  const [doneToday, setDoneToday] = useState(false);
-  const [open,       setOpen]     = useState(false);
+  const { user } = useAuth();
+  const { doneToday, notifyChange } = useAttendance();
+  const { pathname } = useLocation();
+  const [open,     setOpen]     = useState(false);
+  const [uploaded, setUploaded] = useState(false);
 
-  const checkToday = useCallback(async () => {
-    const { year, month } = getYearMonth();
-    const today = getTodayString();
-    try {
-      const res = await getMyAttendance(year, month);
-      setDoneToday(res.data.some(a => a.createdDate === today));
-    } catch {
-      // 조회 실패는 무시 (FAB은 그냥 + 상태로 둠)
-    }
-  }, []);
+  // 임시 비밀번호를 바꾸기 전에는 인증할 수 없음. 관리자 화면에서는 '비밀번호 초기화' 버튼을 가리므로 숨김
+  if (!user || user.mustChangePassword || pathname === "/admin") return null;
 
-  useEffect(() => { checkToday(); }, [checkToday]);
-
-  const handleSuccess = () => {
-    setDoneToday(true);
-  };
+  const done  = doneToday || uploaded;
+  const label = done ? "오늘 큐티 인증 완료" : "오늘 큐티 인증하기";
+  const close = () => { setOpen(false); setUploaded(false); };
 
   return (
     <>
       <button
-        className={`qt-fab${doneToday ? " done" : ""}`}
+        type="button"
+        className={`qt-fab${done ? " done" : ""}${pathname === "/dashboard" ? " mobile-only" : ""}`}
         onClick={() => setOpen(true)}
-        aria-label={doneToday ? "오늘 큐티 인증 완료" : "오늘 큐티 인증하기"}
-        title={doneToday ? "오늘 큐티 인증 완료" : "오늘 큐티 인증하기"}
+        aria-label={label}
+        title={label}
       >
-        {doneToday ? "✓" : "+"}
+        {done ? <Check size={26} weight="bold" aria-hidden="true" />
+              : <Plus  size={26} weight="bold" aria-hidden="true" />}
       </button>
 
       {open && (
-        <div className="qt-fab-overlay" onClick={() => setOpen(false)}>
-          <div className="qt-fab-modal" onClick={e => e.stopPropagation()}>
-            <div className="qt-fab-modal-header">
-              <p className="section-title" style={{ marginBottom:0 }}>오늘 큐티 인증</p>
-              <button className="qt-fab-modal-close" onClick={() => setOpen(false)} aria-label="닫기">✕</button>
+        <Modal title={done ? "오늘 큐티 인증 완료" : "오늘 큐티 인증"} onClose={close}>
+          {done ? (
+            <div className="done-panel" role="status">
+              <img src="/pot-badge.png" alt="" width="592" height="644" />
+              <p>말씀과 함께한 오늘 하루도 수고했어요.</p>
+              <Link to="/dashboard" className="btn btn-primary" onClick={close}>오늘 기록 보기</Link>
             </div>
-            <UploadCard onSuccess={handleSuccess} selectedDate={null} />
-          </div>
-        </div>
+          ) : (
+            <UploadCard onSuccess={() => { setUploaded(true); notifyChange(); }} />
+          )}
+        </Modal>
       )}
     </>
   );

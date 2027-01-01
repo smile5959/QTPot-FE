@@ -23,6 +23,14 @@ api.interceptors.response.use(
       sessionStorage.clear();
       window.location.href = "/login";
     }
+    // 로그인해 있는 동안 관리자가 비밀번호를 초기화한 경우 → 비밀번호 변경 화면으로 이동
+    if (err.response?.data?.code === "PASSWORD_CHANGE_REQUIRED") {
+      const user = JSON.parse(localStorage.getItem("user") || "null");
+      if (user && !user.mustChangePassword) {
+        localStorage.setItem("user", JSON.stringify({ ...user, mustChangePassword: true }));
+        window.location.href = "/profile";
+      }
+    }
     return Promise.reject(err);
   }
 );

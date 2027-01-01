@@ -1,10 +1,12 @@
-import { useEffect, useState, lazy } from "react";
+import { Suspense, useEffect, useState, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AttendanceProvider } from "./context/AttendanceContext";
 import { onForegroundMessage, requestFcmToken } from "./firebase";
 import { updateFcmToken } from "./api/memberApi";
 import PrivateRoute   from "./components/common/PrivateRoute";
 import AdminRoute     from "./components/common/AdminRoute";
+import Loading        from "./components/common/Loading";
 
 const Login                = lazy(() => import("./pages/Login"));
 const Signup                = lazy(() => import("./pages/Signup"));
@@ -20,7 +22,8 @@ function AutoFcmToken() {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (!user) return;
+    // 임시 비밀번호 상태에서는 비밀번호 변경 외 API를 쓸 수 없음
+    if (!user || user.mustChangePassword) return;
     (async () => {
       try {
         // forceRefresh=false: 기존 토큰 유지 (삭제 후 재발급 안 함)
@@ -44,7 +47,7 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = onForegroundMessage((payload) => {
-      const { title, body } = payload.notification;
+      const { title, body } = payload.notification ?? {};
       setToast({ title, body });
       setTimeout(() => setToast(null), 4000);
     });
@@ -55,7 +58,7 @@ export default function App() {
     if (!("serviceWorker" in navigator)) return;
     const handler = (event) => {
       if (event.data?.type === "FCM_FOREGROUND") {
-        const { title, body } = event.data.payload.notification;
+        const { title, body } = event.data.payload?.notification ?? {};
         setToast({ title, body });
         setTimeout(() => setToast(null), 4000);
       }
@@ -68,19 +71,18 @@ export default function App() {
     <AuthProvider>
       <AutoFcmToken />
 
-      {toast && (
-        <div style={{
-          position:"fixed", top:16, right:16, zIndex:9999,
-          background:"#fff", borderRadius:10, padding:"12px 16px",
-          boxShadow:"0 4px 16px rgba(0,0,0,0.15)", maxWidth:280,
-          borderLeft:"4px solid #4CAF50"
-        }}>
-          <div style={{ fontWeight:600, fontSize:14, marginBottom:4 }}>{toast.title}</div>
-          <div style={{ fontSize:13, color:"#666" }}>{toast.body}</div>
-        </div>
-      )}
+      <div className="toast-region" role="status">
+        {toast && (
+          <div className="toast">
+            <p className="toast-title">{toast.title}</p>
+            <p>{toast.body}</p>
+          </div>
+        )}
+      </div>
 
+      <AttendanceProvider>
       <BrowserRouter>
+        <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/login"           element={<Login />} />
           <Route path="/signup"          element={<Signup />} />
@@ -102,7 +104,9 @@ export default function App() {
           <Route path="/" element={<PrivateRoute><Navigate to="/feed" replace /></PrivateRoute>} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
+      </AttendanceProvider>
     </AuthProvider>
   );
 }

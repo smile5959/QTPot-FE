@@ -7,6 +7,7 @@ export default function Login() {
   const [form, setForm] = useState({ email: "", password: "" });
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -14,7 +15,7 @@ export default function Login() {
     setForm(p => ({ ...p, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
-    e.preventDefault(); setError("");
+    e.preventDefault(); setError(""); setSubmitting(true);
     try {
       const { data } = await loginApi(form);
       login(data.token, {
@@ -24,46 +25,48 @@ export default function Login() {
       if (data.mustChangePassword) navigate("/profile");
       else navigate(data.role === "ADMIN" ? "/admin" : "/feed");
     } catch (err) {
-      setError(err.response?.data?.message || "로그인에 실패했습니다.");
+      setError(err.response?.data?.message || "로그인에 실패했습니다. 인터넷 연결을 확인하고 다시 시도해주세요.");
+      setSubmitting(false);
     }
   };
+
   return (
-    <div className="auth-page">
-      <div className="auth-box fade-in">
+    <main className="auth-page">
+      <div className="auth-box">
         <div className="auth-logo">
-          <h1>✝ QTPot</h1>
+          <img src="/pot-badge.png" alt="" width="592" height="644" />
+          <h1 translate="no">✝ QTPot</h1>
           <p>매일의 말씀을 기록해요</p>
         </div>
         <form onSubmit={handleSubmit}>
-          {error && <div className="error-msg">{error}</div>}
+          {error && <div className="error-msg" role="alert">{error}</div>}
           <div className="form-group">
-            <label>이메일</label>
-            <input type="email" name="email" required
+            <label htmlFor="login-email">이메일</label>
+            <input id="login-email" type="email" name="email" required
+              autoComplete="username" spellCheck={false}
               placeholder="your@email.com"
               value={form.email} onChange={handleChange} />
           </div>
           <div className="form-group">
-            <label>비밀번호</label>
-            <input type="password" name="password" required
+            <label htmlFor="login-password">비밀번호</label>
+            <input id="login-password" type="password" name="password" required
               autoComplete="current-password"
-              placeholder="••••••••"
               value={form.password} onChange={handleChange} />
           </div>
-          <label style={{ display:"flex", alignItems:"center", gap:8,
-                          fontSize:13, color:"var(--text-secondary)", marginBottom:12 }}>
+          <label className="check-row">
             <input type="checkbox" checked={rememberMe}
               onChange={e => setRememberMe(e.target.checked)} />
             자동 로그인
           </label>
-          <button type="submit" className="btn btn-primary">로그인</button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? "로그인 중…" : "로그인"}
+          </button>
         </form>
         <div className="auth-footer">
-          <p style={{ marginBottom: 8, fontSize: 13, color: "var(--text-secondary)" }}>
-            비밀번호를 잊으셨다면 관리자에게 문의해주세요.
-          </p>
-          계정이 없으신가요? <Link to="/signup">회원가입</Link>
+          <p>계정이 없으신가요? <Link to="/signup">회원가입</Link></p>
+          <p>비밀번호를 잊으셨다면 관리자에게 문의해주세요.</p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

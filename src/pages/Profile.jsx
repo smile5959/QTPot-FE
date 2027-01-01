@@ -1,27 +1,28 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Bell, CaretRight, Plant } from "@phosphor-icons/react";
 import Layout from "../components/common/Layout";
 import BadgeCard from "../components/badge/BadgeCard";
+import EmptyState from "../components/common/EmptyState";
+import Loading from "../components/common/Loading";
 import RetryError from "../components/common/RetryError";
 import { getMyBadges } from "../api/badgeApi";
 import { getMyAttendanceCount, getMyTotalCount } from "../api/attendanceApi";
 import { changeMyPassword } from "../api/memberApi";
 import { useAuth } from "../context/AuthContext";
-import { getYearMonth, getMonthLabel, getDaysInMonth } from "../utils/dateUtils";
+import { useAttendance } from "../context/AttendanceContext";
+import { getYearMonth } from "../utils/dateUtils";
+
+const ROLE_LABELS = { USER: "일반 회원", LEADER: "리더", ADMIN: "관리자" };
 
 export default function Profile() {
   const { user, updateUser } = useAuth();
   const { year, month } = getYearMonth();
-  const navigate        = useNavigate();
+  const { version } = useAttendance();
 
-  const [badges,     setBadges]     = useState([]);
-  const [count,      setCount]      = useState(0);
-  const [yearCount,  setYearCount]  = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading,    setLoading]    = useState(true);
-  const [loadError,  setLoadError]  = useState(false);
-  const [retryTick,  setRetryTick]  = useState(0);
-  const requestIdRef = useRef(0);
+  const [stats,     setStats]     = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   const [pwForm,    setPwForm]    = useState({ currentPassword:"", newPassword:"", confirm:"" });
   const [pwError,   setPwError]   = useState("");
@@ -29,27 +30,21 @@ export default function Profile() {
   const [pwLoading, setPwLoading] = useState(false);
 
   useEffect(() => {
-    const reqId = ++requestIdRef.current;
-    setLoading(true);
-    setLoadError(false);
+    if (user?.mustChangePassword) return;
+    let ignore = false;
     Promise.all([
       getMyBadges(),
       getMyAttendanceCount(year, month),
       getMyTotalCount(),
       getMyAttendanceCount(year, 0),
-    ]).then(([b, c, total, yearC]) => {
-      if (reqId !== requestIdRef.current) return;
-      setBadges(b.data);
-      setCount(c.data);
-      setTotalCount(total.data);
-      setYearCount(yearC.data);
+    ]).then(([badges, count, total, yearCount]) => {
+      if (ignore) return;
+      setStats({ badges: badges.data, count: count.data, totalCount: total.data, yearCount: yearCount.data });
     }).catch((err) => {
-      if (reqId !== requestIdRef.current) return;
-      if (err.response?.status !== 401) setLoadError(true);
-    }).finally(() => {
-      if (reqId === requestIdRef.current) setLoading(false);
+      if (!ignore && err.response?.status !== 401) setLoadError(true);
     });
-  }, [retryTick]);
+    return () => { ignore = true; };
+  }, [user?.mustChangePassword, year, month, version, retryTick]);
 
   const handlePwChange = async (e) => {
     e.preventDefault();
@@ -68,146 +63,92 @@ export default function Profile() {
       setPwError(err.response?.data?.message || "변경에 실패했습니다.");
     } finally { setPwLoading(false); }
   };
- 
-  if (loading) return <Layout><div className="loading">불러오는 중...</div></Layout>;
 
-  if (loadError) return (
-    <Layout>
-      <RetryError message="정보를 불러오지 못했습니다." onRetry={() => setRetryTick(t => t + 1)} />
-    </Layout>
-  );
+  const mustChange = Boolean(user?.mustChangePassword);
 
-  return (
-    <Layout>
-      {/* 배너 */}
-      <div className="profile-banner fade-in">
-        <p style={{ fontSize:12, opacity:0.6, marginBottom:6, letterSpacing:"0.08em" }}>
-          MY PROFILE
-        </p>
-        <h2>{user?.name}</h2>
-        <p>
-          {user?.role === "LEADER" ? "👑 리더"
-            : user?.role === "ADMIN" ? "🛡 관리자"
-            : "✝ 일반 회원"}
-        </p>
-      </div>
- 
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(2,1fr)",
-                    gap:16, marginBottom:32 }}>
- 
-        {(() => {
-          const flowerGoal = month === 2 ? getDaysInMonth(year, month) : 30;
-          return (
-            <div className="stat-card">
-              <div className="stat-label">{getMonthLabel(year, month)}</div>
-              <div className="stat-number">{count}</div>
-              <div className="stat-label">일 인증</div>
-              {count >= flowerGoal && <span className="stat-badge">🌸 꽃 달성!</span>}
-              {count >= 20 && count < flowerGoal && <span className="stat-badge">🌱 새싹 달성!</span>}
-              {count >= 10 && count < 20 && <span className="stat-badge">🌰 씨앗 달성!</span>}
-            </div>
-          );
-        })()}
- 
-        <div className="stat-card">
-          <div className="stat-label">누적 뱃지</div>
-          <div className="stat-number">{badges.length}</div>
-          <div className="stat-label">개</div>
-        </div>
- 
-        <div className="stat-card">
-          <div className="stat-label">{year}년 누적</div>
-          <div className="stat-number">{yearCount}</div>
-          <div className="stat-label">일 인증</div>
-        </div>
- 
-        <div className="stat-card">
-          <div className="stat-label">총 누적</div>
-          <div className="stat-number">{totalCount}</div>
-          <div className="stat-label">일 인증</div>
-        </div>
-      </div>
- 
-      <p className="section-title">획득한 뱃지</p>
-      {badges.length === 0 ? (
-        <div className="empty-state" style={{ padding:"32px 0" }}>
-          <div className="icon">🏅</div>
-          <p>아직 획득한 뱃지가 없어요.</p>
-        </div>
-      ) : (
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr",
-                      gap:10, marginBottom:40 }}>
-          {badges.map(b => <BadgeCard key={b.id} badge={b} />)}
-        </div>
-      )}
- 
-      {/* 알림 설정 — 클릭하면 설정 페이지로 이동 */}
-      <p className="section-title">알림 설정</p>
-      <div
-        className="card card-pad"
-        onClick={() => navigate("/notification-settings")}
-        style={{
-          maxWidth: 440,
-          marginBottom: 32,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          cursor: "pointer",
-          transition: "background 0.15s",
-        }}
-        onMouseEnter={e => e.currentTarget.style.background = "var(--bg2)"}
-        onMouseLeave={e => e.currentTarget.style.background = ""}
-      >
-        <span style={{ fontSize:14 }}>🔔 알림 설정하기</span>
-        <span style={{ color:"var(--muted)", fontSize:18 }}>›</span>
-      </div>
-
-      <p className="section-title">비밀번호 변경</p>
-      <div className="card card-pad" style={{ maxWidth:440 }}>
-        {user?.mustChangePassword && (
-          <div style={{ background:"rgba(230,126,34,0.1)",
-                        border:"1px solid rgba(230,126,34,0.35)",
-                        borderRadius:6, padding:"10px 12px",
-                        fontSize:13, color:"#e67e22", marginBottom:16 }}>
+  const passwordSection = (
+    <section>
+      <h2 className="section-title">비밀번호 변경</h2>
+      <div className="card card-pad narrow">
+        {mustChange && (
+          <div className="warn-msg">
             관리자가 초기화한 임시 비밀번호를 사용 중입니다. 계속 이용하려면 비밀번호를 변경해주세요.
           </div>
         )}
         <form onSubmit={handlePwChange}>
-          {pwError && <div className="error-msg">{pwError}</div>}
-          {pwOk && (
-            <div style={{ background:"rgba(39,174,96,0.08)",
-                          border:"1px solid rgba(39,174,96,0.3)",
-                          borderRadius:6, padding:"10px 12px",
-                          fontSize:13, color:"var(--success)", marginBottom:16 }}>
-              비밀번호가 변경되었습니다.
-            </div>
-          )}
+          {pwError && <div className="error-msg" role="alert">{pwError}</div>}
+          {pwOk && <div className="success-msg" role="status">비밀번호가 변경되었습니다.</div>}
           <div className="form-group">
-            <label>현재 비밀번호</label>
-            <input type="password" placeholder="현재 비밀번호 입력"
+            <label htmlFor="pw-current">{mustChange ? "임시 비밀번호" : "현재 비밀번호"}</label>
+            <input id="pw-current" type="password" required
               autoComplete="current-password"
               value={pwForm.currentPassword}
               onChange={e => setPwForm(p => ({...p, currentPassword:e.target.value}))} />
           </div>
           <div className="form-group">
-            <label>새 비밀번호</label>
-            <input type="password" placeholder="8자 이상" minLength={8}
+            <label htmlFor="pw-new">새 비밀번호 (8자 이상)</label>
+            <input id="pw-new" type="password" required minLength={8}
               autoComplete="new-password"
               value={pwForm.newPassword}
               onChange={e => setPwForm(p => ({...p, newPassword:e.target.value}))} />
           </div>
           <div className="form-group">
-            <label>비밀번호 확인</label>
-            <input type="password" placeholder="동일하게 입력" minLength={8}
+            <label htmlFor="pw-confirm">새 비밀번호 확인</label>
+            <input id="pw-confirm" type="password" required minLength={8}
               autoComplete="new-password"
               value={pwForm.confirm}
               onChange={e => setPwForm(p => ({...p, confirm:e.target.value}))} />
           </div>
           <button type="submit" className="btn btn-primary" disabled={pwLoading}>
-            {pwLoading ? "변경 중..." : "비밀번호 변경"}
+            {pwLoading ? "변경 중…" : "비밀번호 변경"}
           </button>
         </form>
       </div>
+    </section>
+  );
+
+  // 임시 비밀번호 상태에서는 다른 정보를 불러올 수 없으므로 변경 폼만 보여준다
+  if (mustChange) return <Layout>{passwordSection}</Layout>;
+
+  return (
+    <Layout>
+      <section className="profile-banner">
+        <h1>{user?.name}</h1>
+        <p>{ROLE_LABELS[user?.role] ?? ROLE_LABELS.USER}</p>
+        {stats && (
+          <dl className="profile-stats">
+            <div><dt>{month}월</dt><dd>{stats.count}일</dd></div>
+            <div><dt>{year}년</dt><dd>{stats.yearCount}일</dd></div>
+            <div><dt>전체</dt><dd>{stats.totalCount}일</dd></div>
+          </dl>
+        )}
+      </section>
+
+      <section>
+        <h2 className="section-title">획득한 뱃지{stats?.badges.length ? ` ${stats.badges.length}개` : ""}</h2>
+        {loadError ? (
+          <RetryError message="기록을 불러오지 못했습니다." onRetry={() => { setLoadError(false); setRetryTick(t => t + 1); }} />
+        ) : !stats ? (
+          <Loading />
+        ) : stats.badges.length === 0 ? (
+          <EmptyState icon={Plant} message="한 달에 10일 이상 인증하면 다음 달에 첫 뱃지를 받아요." />
+        ) : (
+          <ul className="badge-grid">
+            {stats.badges.map(b => <BadgeCard key={b.id} badge={b} />)}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2 className="section-title">알림</h2>
+        <Link to="/notification-settings" className="card link-row narrow">
+          <Bell size={20} aria-hidden="true" />
+          알림 설정하기
+          <CaretRight size={18} weight="bold" aria-hidden="true" />
+        </Link>
+      </section>
+
+      {passwordSection}
     </Layout>
   );
 }
